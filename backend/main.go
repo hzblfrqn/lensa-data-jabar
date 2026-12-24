@@ -4,11 +4,14 @@ import (
 	"context"
 	"encoding/json"
 	"log"
+	"math"
 	"net/http"
 	"strconv"
+	"time"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/joho/godotenv"
 )
 
 type Region struct {
@@ -18,15 +21,25 @@ type Region struct {
 
 type DataPoint struct {
 	Year  int      `json:"year"`
-	Value *float64 `json:"value"` // Pointer (*float64) agar nilai NULL di SQL tetap jadi null di JSON, bukan 0
+	Value *float64 `json:"value"`
+}
+
+type TrendSummary struct {
+	LatestYear   int      `json:"latest_year"`
+	LatestValue  float64  `json:"latest_value"`
+	YoYChange    *float64 `json:"yoy_change"`
+	PeriodStart  int      `json:"period_start"`
+	PeriodChange *float64 `json:"period_change"`
+	Direction    string   `json:"direction"`
 }
 
 type IndicatorSeries struct {
-	Code     string      `json:"code"`
-	Name     string      `json:"name"`
-	Category string      `json:"category"`
-	Unit     string      `json:"unit"`
-	Data     []DataPoint `json:"data"`
+	Code     string        `json:"code"`
+	Name     string        `json:"name"`
+	Category string        `json:"category"`
+	Unit     string        `json:"unit"`
+	Trend    *TrendSummary `json:"trend"`
+	Data     []DataPoint   `json:"data"`
 }
 
 type RegionDetailResponse struct {
@@ -35,7 +48,17 @@ type RegionDetailResponse struct {
 	Indicators []IndicatorSeries `json:"indicators"`
 }
 
+type InsightResponse struct {
+	Kode      int       `json:"kode"`
+	Summary   string    `json:"summary"`
+	Cached    bool      `json:"cached"`
+	UpdatedAt time.Time `json:"updated_at"`
+}
+
 func main() {
+	// Muat file .env jika ada (di production nanti env var diset langsung oleh platform)
+	_ = godotenv.Load()
+
 	dsn := "postgres://admin:password123@127.0.0.1:5433/lensa_jabar"
 	dbPool, err := pgxpool.New(context.Background(), dsn)
 	if err != nil {
@@ -72,19 +95,15 @@ func main() {
 		writeJSON(w, http.StatusOK, regions)
 	})
 
-	// Endpoint 2: Detail & data historis satu wilayah
+	// Endpoint 2: Detail, tren multi-tahun, & data historis satu wilayah
 	mux.HandleFunc("GET /api/regions/{kode}", func(w http.ResponseWriter, r *http.Request) {
-		// 1. Ambil parameter {kode} dari URL dan ubah dari string ke int
-		kodeStr := r.PathValue("kode")
-		kode, err := strconv.Atoi(kodeStr)
+		kode, err := strconv.Atoi(r.PathValue("kode"))
 		if err != nil {
 			http.Error(w, "Kode wilayah harus berupa angka", http.StatusBadRequest)
 			return
 		}
 
-		// 2. Cek apakah wilayahnya ada di tabel regions
-		var region Region
-		err = dbPool.QueryRow(r.Context(), "SELECT kode, nama FROM regions WHERE kode = $1", kode).Scan(&region.Kode, &region.Nama)
+		detail, err := fetchRegionDetail(r.Context(), dbPool, kode)
 		if err == pgx.ErrNoRows {
 			http.Error(w, "Wilayah tidak ditemukan", http.StatusNotFound)
 			return
@@ -93,64 +112,79 @@ func main() {
 			return
 		}
 
-		// 3. Ambil seluruh data indikator wilayah tersebut (JOIN tabel indicators & regional_indicators)
-		query := `
-			SELECT i.code, i.name, i.category, i.unit, ri.year, ri.value
-			FROM regional_indicators ri
-			JOIN indicators i ON ri.indicator_code = i.code
-			WHERE ri.region_kode = $1
-			ORDER BY i.code ASC, ri.year ASC
-		`
-		rows, err := dbPool.Query(r.Context(), query, kode)
+		writeJSON(w, http.StatusOK, detail)
+	})
+
+	// Endpoint 3: Rangkuman AI dengan Caching di PostgreSQL
+	mux.HandleFunc("GET /api/regions/{kode}/insight", func(w http.ResponseWriter, r *http.Request) {
+		kode, err := strconv.Atoi(r.PathValue("kode"))
 		if err != nil {
-			http.Error(w, "Gagal mengambil data indikator", http.StatusInternalServerError)
+			http.Error(w, "Kode wilayah harus berupa angka", http.StatusBadRequest)
 			return
 		}
-		defer rows.Close()
 
-		// 4. Kelompokkan baris data berdasarkan kode indikator
-		seriesMap := make(map[string]*IndicatorSeries)
-		var orderedCodes []string
+		// 1. Cek cache di tabel region_insights terlebih dahulu
+		var summary string
+		var updatedAt time.Time
+		err = dbPool.QueryRow(
+			r.Context(),
+			"SELECT summary, updated_at FROM region_insights WHERE region_kode = $1",
+			kode,
+		).Scan(&summary, &updatedAt)
 
-		for rows.Next() {
-			var code, name, category, unit string
-			var year int
-			var value *float64
-
-			if err := rows.Scan(&code, &name, &category, &unit, &year, &value); err != nil {
-				http.Error(w, "Gagal membaca data indikator", http.StatusInternalServerError)
-				return
-			}
-
-			if _, exists := seriesMap[code]; !exists {
-				seriesMap[code] = &IndicatorSeries{
-					Code:     code,
-					Name:     name,
-					Category: category,
-					Unit:     unit,
-					Data:     []DataPoint{},
-				}
-				orderedCodes = append(orderedCodes, code)
-			}
-
-			seriesMap[code].Data = append(seriesMap[code].Data, DataPoint{
-				Year:  year,
-				Value: value,
+		if err == nil {
+			// Cache HIT: langsung kembalikan dari database (instan & Rp 0)
+			writeJSON(w, http.StatusOK, InsightResponse{
+				Kode:      kode,
+				Summary:   summary,
+				Cached:    true,
+				UpdatedAt: updatedAt,
 			})
+			return
+		} else if err != pgx.ErrNoRows {
+			http.Error(w, "Gagal membaca cache insight", http.StatusInternalServerError)
+			return
 		}
 
-		var indicators []IndicatorSeries
-		for _, code := range orderedCodes {
-			indicators = append(indicators, *seriesMap[code])
+		// 2. Cache MISS: ambil data tren wilayah dari database
+		detail, err := fetchRegionDetail(r.Context(), dbPool, kode)
+		if err == pgx.ErrNoRows {
+			http.Error(w, "Wilayah tidak ditemukan", http.StatusNotFound)
+			return
+		} else if err != nil {
+			http.Error(w, "Gagal mengambil data wilayah", http.StatusInternalServerError)
+			return
 		}
 
-		response := RegionDetailResponse{
-			Kode:       region.Kode,
-			Nama:       region.Nama,
-			Indicators: indicators,
+		// 3. Panggil Gemini API untuk membuat narasi
+		aiSummary, err := generateRegionInsight(r.Context(), detail)
+		if err != nil {
+			log.Printf("[AI ERROR] %v\n", err)
+			http.Error(w, "Gagal menghasilkan rangkuman AI", http.StatusInternalServerError)
+			return
 		}
 
-		writeJSON(w, http.StatusOK, response)
+		// 4. Simpan ke tabel region_insights agar request berikutnya langsung Cache HIT
+		err = dbPool.QueryRow(
+			r.Context(),
+			`INSERT INTO region_insights (region_kode, summary, updated_at)
+			 VALUES ($1, $2, CURRENT_TIMESTAMP)
+			 ON CONFLICT (region_kode) DO UPDATE SET
+			   summary = EXCLUDED.summary,
+			   updated_at = CURRENT_TIMESTAMP
+			 RETURNING updated_at`,
+			kode, aiSummary,
+		).Scan(&updatedAt)
+		if err != nil {
+			log.Printf("[CACHE SAVE ERROR] %v\n", err)
+		}
+
+		writeJSON(w, http.StatusOK, InsightResponse{
+			Kode:      kode,
+			Summary:   aiSummary,
+			Cached:    false,
+			UpdatedAt: updatedAt,
+		})
 	})
 
 	log.Println("Server Go berjalan di http://localhost:8080")
@@ -159,7 +193,120 @@ func main() {
 	}
 }
 
-// Helper agar tidak menulis ulang header JSON & CORS di setiap endpoint
+func fetchRegionDetail(ctx context.Context, dbPool *pgxpool.Pool, kode int) (RegionDetailResponse, error) {
+	var region Region
+	err := dbPool.QueryRow(ctx, "SELECT kode, nama FROM regions WHERE kode = $1", kode).Scan(&region.Kode, &region.Nama)
+	if err != nil {
+		return RegionDetailResponse{}, err
+	}
+
+	query := `
+		SELECT i.code, i.name, i.category, i.unit, ri.year, ri.value
+		FROM regional_indicators ri
+		JOIN indicators i ON ri.indicator_code = i.code
+		WHERE ri.region_kode = $1
+		ORDER BY i.code ASC, ri.year ASC
+	`
+	rows, err := dbPool.Query(ctx, query, kode)
+	if err != nil {
+		return RegionDetailResponse{}, err
+	}
+	defer rows.Close()
+
+	seriesMap := make(map[string]*IndicatorSeries)
+	var orderedCodes []string
+
+	for rows.Next() {
+		var code, name, category, unit string
+		var year int
+		var value *float64
+
+		if err := rows.Scan(&code, &name, &category, &unit, &year, &value); err != nil {
+			return RegionDetailResponse{}, err
+		}
+
+		if _, exists := seriesMap[code]; !exists {
+			seriesMap[code] = &IndicatorSeries{
+				Code:     code,
+				Name:     name,
+				Category: category,
+				Unit:     unit,
+				Data:     []DataPoint{},
+			}
+			orderedCodes = append(orderedCodes, code)
+		}
+
+		seriesMap[code].Data = append(seriesMap[code].Data, DataPoint{
+			Year:  year,
+			Value: value,
+		})
+	}
+
+	var indicators []IndicatorSeries
+	for _, code := range orderedCodes {
+		series := seriesMap[code]
+		series.Trend = calculateTrend(series.Data)
+		indicators = append(indicators, *series)
+	}
+
+	return RegionDetailResponse{
+		Kode:       region.Kode,
+		Nama:       region.Nama,
+		Indicators: indicators,
+	}, nil
+}
+
+func calculateTrend(points []DataPoint) *TrendSummary {
+	var valid []DataPoint
+	for _, p := range points {
+		if p.Value != nil {
+			valid = append(valid, p)
+		}
+	}
+
+	if len(valid) == 0 {
+		return nil
+	}
+
+	latest := valid[len(valid)-1]
+	summary := &TrendSummary{
+		LatestYear:  latest.Year,
+		LatestValue: round2(*latest.Value),
+		PeriodStart: latest.Year,
+		Direction:   "data_kurang",
+	}
+
+	if len(valid) >= 2 {
+		prev := valid[len(valid)-2]
+		diff := round2(*latest.Value - *prev.Value)
+		summary.YoYChange = &diff
+
+		startIdx := len(valid) - 5
+		if startIdx < 0 {
+			startIdx = 0
+		}
+		startPoint := valid[startIdx]
+		summary.PeriodStart = startPoint.Year
+
+		periodDiff := round2(*latest.Value - *startPoint.Value)
+		summary.PeriodChange = &periodDiff
+
+		if periodDiff > 0.05 {
+			summary.Direction = "naik"
+		} else if periodDiff < -0.05 {
+			summary.Direction = "turun"
+		} else {
+			summary.Direction = "stabil"
+		}
+	}
+
+	return summary
+}
+
+func round2(val float64) float64 {
+	return math.Round(val*100) / 100
+}
+
 func writeJSON(w http.ResponseWriter, status int, data any) {
 	w.Header().Set("Content-Type", "application/json")
 	w.Header().Set("Access-Control-Allow-Origin", "*")

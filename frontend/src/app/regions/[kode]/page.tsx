@@ -2,6 +2,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { RegionDetail } from "@/types/region";
 import IndicatorChart from "@/components/IndicatorChart";
+import AiInsightCard from "@/components/AiInsightCard";
 
 export const instant = false;
 
@@ -55,6 +56,8 @@ export default async function RegionPage({
             Ringkasan dan tren historis indikator utama daerah.
           </p>
         </header>
+
+        <AiInsightCard kode={region.kode} />
 
         <div className="grid grid-cols-1 gap-6 md:grid-cols-2">
           {region.indicators.map((indicator) => (

@@ -22,3 +22,10 @@ CREATE TABLE IF NOT EXISTS regional_indicators (
     --mencegah data duplikat
     UNIQUE (region_kode, indicator_code, year)
 );
+
+-- 4. Tabel Cache Rangkuman AI per Wilayah
+CREATE TABLE IF NOT EXISTS region_insights (
+    region_kode INT PRIMARY KEY REFERENCES regions(kode) ON DELETE CASCADE,
+    summary TEXT NOT NULL,
+    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+);

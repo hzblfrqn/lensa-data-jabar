@@ -26,6 +26,15 @@ export default function IndicatorChart({ indicator }: Props) {
       ? latest.value - previous.value
       : null;
 
+  const isLowerBetter =
+    indicator.code === "poverty" || indicator.code === "unemployment";
+
+  const getDiffColor = (val: number) => {
+    if (val === 0) return "text-slate-500";
+    const isGood = isLowerBetter ? val < 0 : val > 0;
+    return isGood ? "text-emerald-600" : "text-rose-600";
+  };
+
   return (
     <div className="rounded-xl border border-slate-200 bg-white p-6 shadow-sm">
       <div className="mb-4 flex items-start justify-between gap-4">
@@ -49,15 +58,7 @@ export default function IndicatorChart({ indicator }: Props) {
             <div className="text-xs text-slate-500">
               Tahun {latest.year}
               {diff !== null && (
-                <span
-                  className={`ml-1.5 font-medium ${
-                    diff > 0
-                      ? "text-emerald-600"
-                      : diff < 0
-                        ? "text-rose-600"
-                        : "text-slate-500"
-                  }`}
-                >
+                <span className={`ml-1.5 font-medium ${getDiffColor(diff)}`}>
                   ({diff > 0 ? "+" : ""}
                   {diff.toFixed(2)})
                 </span>
