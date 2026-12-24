@@ -5,7 +5,7 @@ export const instant = false;
 
 async function getRegions(): Promise<Region[]> {
   const apiUrl = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8080";
-  const res = await fetch(`${apiUrl}/api/regions`, {
+  const res = await fetch(`${apiUrl}/api/v1/regions`, {
     cache: "no-store", // Selalu ambil data terbaru dari API Go
   });
 

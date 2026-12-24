@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"os"
 	"encoding/json"
 	"log"
 	"math"
@@ -57,10 +58,19 @@ type InsightResponse struct {
 }
 
 func main() {
-	// Muat file .env jika ada (di production nanti env var diset langsung oleh platform)
 	_ = godotenv.Load()
 
-	dsn := "postgres://admin:password123@127.0.0.1:5433/lensa_jabar"
+	// Baca DATABASE_URL dari environment, fallback ke Docker lokal jika kosong
+	dsn := os.Getenv("DATABASE_URL")
+	if dsn == "" {
+		dsn = "postgres://admin:password123@127.0.0.1:5433/lensa_jabar"
+	}
+
+	port := os.Getenv("PORT")
+	if port == "" {
+		port = "8080"
+	}
+
 	dbPool, err := pgxpool.New(context.Background(), dsn)
 	if err != nil {
 		log.Fatalf("Gagal membuat koneksi pool ke database: %v\n", err)
@@ -74,8 +84,13 @@ func main() {
 
 	mux := http.NewServeMux()
 
+	// Health check untuk Render / monitoring
+	mux.HandleFunc("GET /health", func(w http.ResponseWriter, r *http.Request) {
+		writeJSON(w, http.StatusOK, map[string]string{"status": "ok"})
+	})
+
 	// Endpoint 1: Daftar semua wilayah
-	mux.HandleFunc("GET /api/regions", func(w http.ResponseWriter, r *http.Request) {
+	mux.HandleFunc("GET /api/v1/regions", func(w http.ResponseWriter, r *http.Request) {
 		rows, err := dbPool.Query(r.Context(), "SELECT kode, nama FROM regions ORDER BY kode ASC")
 		if err != nil {
 			http.Error(w, "Gagal mengambil data wilayah", http.StatusInternalServerError)
@@ -97,7 +112,7 @@ func main() {
 	})
 
 	// Endpoint 2: Detail, tren multi-tahun, & data historis satu wilayah
-	mux.HandleFunc("GET /api/regions/{kode}", func(w http.ResponseWriter, r *http.Request) {
+	mux.HandleFunc("GET /api/v1/regions/{kode}", func(w http.ResponseWriter, r *http.Request) {
 		kode, err := strconv.Atoi(r.PathValue("kode"))
 		if err != nil {
 			http.Error(w, "Kode wilayah harus berupa angka", http.StatusBadRequest)
@@ -117,14 +132,13 @@ func main() {
 	})
 
 	// Endpoint 3: Rangkuman AI dengan Caching di PostgreSQL
-	mux.HandleFunc("GET /api/regions/{kode}/insight", func(w http.ResponseWriter, r *http.Request) {
+	mux.HandleFunc("GET /api/v1/regions/{kode}/insight", func(w http.ResponseWriter, r *http.Request) {
 		kode, err := strconv.Atoi(r.PathValue("kode"))
 		if err != nil {
 			http.Error(w, "Kode wilayah harus berupa angka", http.StatusBadRequest)
 			return
 		}
 
-		// 1. Cek cache di tabel region_insights terlebih dahulu
 		var summary string
 		var updatedAt time.Time
 		err = dbPool.QueryRow(
@@ -134,7 +148,6 @@ func main() {
 		).Scan(&summary, &updatedAt)
 
 		if err == nil {
-			// Cache HIT: langsung kembalikan dari database (instan & Rp 0)
 			writeJSON(w, http.StatusOK, InsightResponse{
 				Kode:      kode,
 				Summary:   summary,
@@ -147,7 +160,6 @@ func main() {
 			return
 		}
 
-		// 2. Cache MISS: ambil data tren wilayah dari database
 		detail, err := fetchRegionDetail(r.Context(), dbPool, kode)
 		if err == pgx.ErrNoRows {
 			http.Error(w, "Wilayah tidak ditemukan", http.StatusNotFound)
@@ -157,7 +169,6 @@ func main() {
 			return
 		}
 
-		// 3. Panggil Gemini API untuk membuat narasi
 		aiSummary, err := generateRegionInsight(r.Context(), detail)
 		if err != nil {
 			log.Printf("[AI ERROR] %v\n", err)
@@ -165,7 +176,6 @@ func main() {
 			return
 		}
 
-		// 4. Simpan ke tabel region_insights agar request berikutnya langsung Cache HIT
 		err = dbPool.QueryRow(
 			r.Context(),
 			`INSERT INTO region_insights (region_kode, summary, updated_at)
@@ -188,8 +198,8 @@ func main() {
 		})
 	})
 
-	// Endpoint 4: Bandingkan 2-3 wilayah sekaligus (?codes=3201,3273)
-	mux.HandleFunc("GET /api/compare", func(w http.ResponseWriter, r *http.Request) {
+	// Endpoint 4: Bandingkan 2-3 wilayah sekaligus
+	mux.HandleFunc("GET /api/v1/compare", func(w http.ResponseWriter, r *http.Request) {
 		codesParam := r.URL.Query().Get("codes")
 		if codesParam == "" {
 			http.Error(w, "Parameter 'codes' wajib diisi (contoh: ?codes=3201,3273)", http.StatusBadRequest)
@@ -225,8 +235,11 @@ func main() {
 		writeJSON(w, http.StatusOK, results)
 	})
 
-	log.Println("Server Go berjalan di http://localhost:8080")
-	if err := http.ListenAndServe(":8080", mux); err != nil {
+	// Pasang Rate Limiter: maks 60 request per menit per IP
+	handler := rateLimitMiddleware(mux, 60, time.Minute)
+
+	log.Printf("Server Go berjalan di http://localhost:%s\n", port)
+	if err := http.ListenAndServe(":"+port, handler); err != nil {
 		log.Fatalf("Server berhenti: %v\n", err)
 	}
 }
