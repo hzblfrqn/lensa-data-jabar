@@ -22,14 +22,23 @@ export default async function HomePage() {
   return (
     <main className="min-h-screen bg-slate-50 text-slate-900">
       <div className="mx-auto max-w-5xl px-6 py-12">
-        <header className="mb-10">
-          <h1 className="text-3xl font-bold tracking-tight text-slate-900">
-            Lensa Data Jabar
-          </h1>
-          <p className="mt-2 text-slate-600">
-            Pilih Kabupaten atau Kota di Jawa Barat untuk melihat indikator
-            demografi, kemiskinan, ketenagakerjaan, dan ekonomi.
-          </p>
+        <header className="mb-10 flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
+          <div>
+            <h1 className="text-3xl font-bold tracking-tight text-slate-900">
+              Lensa Data Jabar
+            </h1>
+            <p className="mt-2 text-slate-600">
+              Pilih Kabupaten atau Kota di Jawa Barat untuk melihat indikator
+              demografi, kemiskinan, ketenagakerjaan, dan ekonomi.
+            </p>
+          </div>
+
+          <Link
+            href="/compare"
+            className="inline-flex shrink-0 items-center justify-center rounded-lg bg-blue-600 px-4 py-2.5 text-sm font-semibold text-white shadow-sm transition hover:bg-blue-700"
+          >
+            Bandingkan Wilayah
+          </Link>
         </header>
 
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">

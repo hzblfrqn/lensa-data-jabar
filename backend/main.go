@@ -7,6 +7,7 @@ import (
 	"math"
 	"net/http"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -185,6 +186,43 @@ func main() {
 			Cached:    false,
 			UpdatedAt: updatedAt,
 		})
+	})
+
+	// Endpoint 4: Bandingkan 2-3 wilayah sekaligus (?codes=3201,3273)
+	mux.HandleFunc("GET /api/compare", func(w http.ResponseWriter, r *http.Request) {
+		codesParam := r.URL.Query().Get("codes")
+		if codesParam == "" {
+			http.Error(w, "Parameter 'codes' wajib diisi (contoh: ?codes=3201,3273)", http.StatusBadRequest)
+			return
+		}
+
+		rawCodes := strings.Split(codesParam, ",")
+		if len(rawCodes) < 2 || len(rawCodes) > 3 {
+			http.Error(w, "Masukkan 2 hingga 3 kode wilayah untuk dibandingkan", http.StatusBadRequest)
+			return
+		}
+
+		var results []RegionDetailResponse
+		for _, c := range rawCodes {
+			kode, err := strconv.Atoi(strings.TrimSpace(c))
+			if err != nil {
+				http.Error(w, "Kode wilayah harus berupa angka", http.StatusBadRequest)
+				return
+			}
+
+			detail, err := fetchRegionDetail(r.Context(), dbPool, kode)
+			if err == pgx.ErrNoRows {
+				http.Error(w, "Salah satu wilayah tidak ditemukan", http.StatusNotFound)
+				return
+			} else if err != nil {
+				http.Error(w, "Gagal mengambil data perbandingan", http.StatusInternalServerError)
+				return
+			}
+
+			results = append(results, detail)
+		}
+
+		writeJSON(w, http.StatusOK, results)
 	})
 
 	log.Println("Server Go berjalan di http://localhost:8080")
