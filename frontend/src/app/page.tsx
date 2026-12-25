@@ -33,12 +33,20 @@ export default async function HomePage() {
             </p>
           </div>
 
-          <Link
-            href="/compare"
-            className="inline-flex shrink-0 items-center justify-center rounded-lg bg-blue-600 px-4 py-2.5 text-sm font-semibold text-white shadow-sm transition hover:bg-blue-700"
-          >
-            Bandingkan Wilayah
-          </Link>
+          <div className="flex shrink-0 items-center gap-2.5">
+            <Link
+              href="/docs"
+              className="inline-flex items-center justify-center rounded-lg border border-slate-300 bg-white px-4 py-2.5 text-sm font-semibold text-slate-700 shadow-sm transition hover:bg-slate-50"
+            >
+              Dokumentasi API
+            </Link>
+            <Link
+              href="/compare"
+              className="inline-flex items-center justify-center rounded-lg bg-blue-600 px-4 py-2.5 text-sm font-semibold text-white shadow-sm transition hover:bg-blue-700"
+            >
+              Bandingkan Wilayah
+            </Link>
+          </div>
         </header>
 
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
