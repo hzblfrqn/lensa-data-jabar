@@ -52,7 +52,17 @@ RAW_DATA_DIR = os.path.join("..", "data", "raw")
 
 
 def run_etl():
-    conn = psycopg2.connect(**DB_CONFIG)
+    db_url = os.getenv("DATABASE_URL")
+    if db_url:
+        conn = psycopg2.connect(db_url)
+    else:
+        conn = psycopg2.connect(
+            host="127.0.0.1",
+            port="5433",
+            dbname="lensa_jabar",
+            user="admin",
+            password="password123",
+    )
     cur = conn.cursor()
 
     try:
