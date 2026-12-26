@@ -50,6 +50,10 @@ func Handler(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	if p := r.URL.Query().Get("__path"); p != "" {
+		r.URL.Path = p
+	}
+
 	app.ServeHTTP(w, r)
 }
 
