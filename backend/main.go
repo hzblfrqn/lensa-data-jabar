@@ -7,8 +7,10 @@ import (
 	"log"
 	"math"
 	"net/http"
+	"sort"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -56,6 +58,15 @@ type InsightResponse struct {
 	Cached    bool      `json:"cached"`
 	UpdatedAt time.Time `json:"updated_at"`
 }
+
+type CompareInsightResponse struct {
+	Codes     []int     `json:"codes"`
+	Summary   string    `json:"summary"`
+	Cached    bool      `json:"cached"`
+	UpdatedAt time.Time `json:"updated_at"`
+}
+
+var compareInsightCache sync.Map
 
 func main() {
 	_ = godotenv.Load()
@@ -233,6 +244,76 @@ func main() {
 		}
 
 		writeJSON(w, http.StatusOK, results)
+	})
+
+	// Endpoint 5: Analisis AI singkat (maks 2 kalimat) untuk perbandingan wilayah
+	mux.HandleFunc("GET /api/v1/compare/insight", func(w http.ResponseWriter, r *http.Request) {
+		codesParam := r.URL.Query().Get("codes")
+		if codesParam == "" {
+			http.Error(w, "Parameter 'codes' wajib diisi (contoh: ?codes=3201,3273)", http.StatusBadRequest)
+			return
+		}
+
+		rawCodes := strings.Split(codesParam, ",")
+		if len(rawCodes) < 2 || len(rawCodes) > 3 {
+			http.Error(w, "Masukkan 2 hingga 3 kode wilayah untuk dibandingkan", http.StatusBadRequest)
+			return
+		}
+
+		var codes []int
+		for _, c := range rawCodes {
+			kode, err := strconv.Atoi(strings.TrimSpace(c))
+			if err != nil {
+				http.Error(w, "Kode wilayah harus berupa angka", http.StatusBadRequest)
+				return
+			}
+			codes = append(codes, kode)
+		}
+
+		sortedCodes := append([]int(nil), codes...)
+		sort.Ints(sortedCodes)
+		cacheKeyParts := make([]string, len(sortedCodes))
+		for i, k := range sortedCodes {
+			cacheKeyParts[i] = strconv.Itoa(k)
+		}
+		cacheKey := strings.Join(cacheKeyParts, ",")
+
+		if cachedVal, ok := compareInsightCache.Load(cacheKey); ok {
+			entry := cachedVal.(CompareInsightResponse)
+			entry.Codes = codes
+			entry.Cached = true
+			writeJSON(w, http.StatusOK, entry)
+			return
+		}
+
+		var results []RegionDetailResponse
+		for _, kode := range codes {
+			detail, err := fetchRegionDetail(r.Context(), dbPool, kode)
+			if err == pgx.ErrNoRows {
+				http.Error(w, "Salah satu wilayah tidak ditemukan", http.StatusNotFound)
+				return
+			} else if err != nil {
+				http.Error(w, "Gagal mengambil data perbandingan", http.StatusInternalServerError)
+				return
+			}
+			results = append(results, detail)
+		}
+
+		aiSummary, err := generateCompareInsight(r.Context(), results)
+		if err != nil {
+			log.Printf("[AI COMPARE ERROR] %v\n", err)
+			http.Error(w, "Gagal menghasilkan analisis perbandingan AI", http.StatusInternalServerError)
+			return
+		}
+
+		resp := CompareInsightResponse{
+			Codes:     codes,
+			Summary:   aiSummary,
+			Cached:    false,
+			UpdatedAt: time.Now(),
+		}
+		compareInsightCache.Store(cacheKey, resp)
+		writeJSON(w, http.StatusOK, resp)
 	})
 
 	// Pasang Rate Limiter: maks 60 request per menit per IP

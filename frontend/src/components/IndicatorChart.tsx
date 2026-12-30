@@ -16,7 +16,6 @@ interface Props {
 }
 
 export default function IndicatorChart({ indicator }: Props) {
-  // Cari data valid terakhir (yang tidak null) untuk ditampilkan di header kartu
   const validPoints = indicator.data.filter((d) => d.value !== null);
   const latest = validPoints[validPoints.length - 1];
   const previous = validPoints[validPoints.length - 2];
@@ -32,35 +31,37 @@ export default function IndicatorChart({ indicator }: Props) {
   const getDiffColor = (val: number) => {
     if (val === 0) return "text-slate-500";
     const isGood = isLowerBetter ? val < 0 : val > 0;
-    return isGood ? "text-emerald-600" : "text-rose-600";
+    return isGood ? "text-emerald-700" : "text-rose-700";
   };
 
   return (
-    <div className="rounded-xl border border-slate-200 bg-white p-6 shadow-sm">
-      <div className="mb-4 flex items-start justify-between gap-4">
+    <div className="glass-panel rounded-2xl p-6">
+      <div className="mb-5 flex items-start justify-between gap-4 border-b border-[#EFEFED] pb-4">
         <div>
-          <span className="inline-block rounded-full bg-blue-50 px-2.5 py-0.5 text-xs font-medium text-blue-700">
+          <span className="font-mono text-[10px] font-medium tracking-wider text-slate-500 uppercase">
             {indicator.category}
           </span>
-          <h2 className="mt-1 text-lg font-semibold text-slate-900">
+          <h2 className="mt-0.5 text-base font-semibold tracking-[-0.01em] text-[#0B2545]">
             {indicator.name}
           </h2>
-          <p className="text-xs text-slate-500">Satuan: {indicator.unit}</p>
+          <p className="mt-0.5 text-xs text-slate-400">
+            Satuan: {indicator.unit}
+          </p>
         </div>
 
         {latest && latest.value !== null && (
-          <div className="text-right">
-            <div className="text-2xl font-bold text-slate-900">
+          <div className="shrink-0 text-right tabular-nums">
+            <div className="text-2xl font-semibold tracking-tight text-[#0B2545]">
               {latest.value.toLocaleString("id-ID", {
                 maximumFractionDigits: 2,
               })}
             </div>
             <div className="text-xs text-slate-500">
-              Tahun {latest.year}
+              {latest.year}
               {diff !== null && (
                 <span className={`ml-1.5 font-medium ${getDiffColor(diff)}`}>
-                  ({diff > 0 ? "+" : ""}
-                  {diff.toFixed(2)})
+                  {diff > 0 ? "+" : ""}
+                  {diff.toFixed(2)}
                 </span>
               )}
             </div>
@@ -72,25 +73,44 @@ export default function IndicatorChart({ indicator }: Props) {
         <ResponsiveContainer width="100%" height="100%">
           <LineChart
             data={indicator.data}
-            margin={{ top: 8, right: 16, left: 0, bottom: 0 }}
+            margin={{ top: 8, right: 12, left: 0, bottom: 0 }}
           >
-            <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" />
-            <XAxis dataKey="year" tick={{ fontSize: 12 }} stroke="#64748b" />
-            <YAxis tick={{ fontSize: 12 }} stroke="#64748b" width={55} />
+            <CartesianGrid strokeDasharray="3 3" stroke="#EFEFED" />
+            <XAxis
+              dataKey="year"
+              tick={{ fontSize: 11, fill: "#64748b" }}
+              axisLine={{ stroke: "#E4E4E0" }}
+              tickLine={false}
+            />
+            <YAxis
+              tick={{ fontSize: 11, fill: "#64748b" }}
+              axisLine={false}
+              tickLine={false}
+              width={52}
+            />
             <Tooltip
+              contentStyle={{
+                borderRadius: "10px",
+                border: "1px solid #E4E4E0",
+                boxShadow: "0 4px 12px rgba(11,37,69,0.08)",
+                fontSize: "12px",
+              }}
               formatter={(val) =>
                 typeof val === "number"
-                  ? [`${val.toLocaleString("id-ID")} ${indicator.unit}`, indicator.name]
+                  ? [
+                      `${val.toLocaleString("id-ID")} ${indicator.unit}`,
+                      indicator.name,
+                    ]
                   : ["Data tidak tersedia", indicator.name]
               }
             />
             <Line
               type="monotone"
               dataKey="value"
-              stroke="#2563eb"
-              strokeWidth={2.5}
-              dot={{ r: 3 }}
-              activeDot={{ r: 5 }}
+              stroke="#0B2545"
+              strokeWidth={2.25}
+              dot={{ r: 2.5, fill: "#0B2545", strokeWidth: 0 }}
+              activeDot={{ r: 4.5, fill: "#B8821D", stroke: "#FFFFFF", strokeWidth: 2 }}
               connectNulls={false}
             />
           </LineChart>

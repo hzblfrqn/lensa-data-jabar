@@ -11,6 +11,7 @@ import (
 	"net"
 	"net/http"
 	"os"
+	"sort"
 	"strconv"
 	"strings"
 	"sync"
@@ -101,6 +102,15 @@ type InsightResponse struct {
 	Cached    bool      `json:"cached"`
 	UpdatedAt time.Time `json:"updated_at"`
 }
+
+type CompareInsightResponse struct {
+	Codes     []int     `json:"codes"`
+	Summary   string    `json:"summary"`
+	Cached    bool      `json:"cached"`
+	UpdatedAt time.Time `json:"updated_at"`
+}
+
+var compareInsightCache sync.Map
 
 // --- Router ---
 
@@ -262,6 +272,75 @@ func buildRouter(dbPool *pgxpool.Pool) http.Handler {
 			results = append(results, detail)
 		}
 		writeJSON(w, http.StatusOK, results)
+	})
+
+	mux.HandleFunc("GET /api/v1/compare/insight", func(w http.ResponseWriter, r *http.Request) {
+		codesParam := r.URL.Query().Get("codes")
+		if codesParam == "" {
+			http.Error(w, "Parameter 'codes' wajib diisi (contoh: ?codes=3201,3273)", http.StatusBadRequest)
+			return
+		}
+
+		rawCodes := strings.Split(codesParam, ",")
+		if len(rawCodes) < 2 || len(rawCodes) > 3 {
+			http.Error(w, "Masukkan 2 hingga 3 kode wilayah untuk dibandingkan", http.StatusBadRequest)
+			return
+		}
+
+		var codes []int
+		for _, c := range rawCodes {
+			kode, err := strconv.Atoi(strings.TrimSpace(c))
+			if err != nil {
+				http.Error(w, "Kode wilayah harus berupa angka", http.StatusBadRequest)
+				return
+			}
+			codes = append(codes, kode)
+		}
+
+		sortedCodes := append([]int(nil), codes...)
+		sort.Ints(sortedCodes)
+		cacheKeyParts := make([]string, len(sortedCodes))
+		for i, k := range sortedCodes {
+			cacheKeyParts[i] = strconv.Itoa(k)
+		}
+		cacheKey := strings.Join(cacheKeyParts, ",")
+
+		if cachedVal, ok := compareInsightCache.Load(cacheKey); ok {
+			entry := cachedVal.(CompareInsightResponse)
+			entry.Codes = codes
+			entry.Cached = true
+			writeJSON(w, http.StatusOK, entry)
+			return
+		}
+
+		var results []RegionDetailResponse
+		for _, kode := range codes {
+			detail, err := fetchRegionDetail(r.Context(), dbPool, kode)
+			if err == pgx.ErrNoRows {
+				http.Error(w, "Salah satu wilayah tidak ditemukan", http.StatusNotFound)
+				return
+			} else if err != nil {
+				http.Error(w, "Gagal mengambil data perbandingan", http.StatusInternalServerError)
+				return
+			}
+			results = append(results, detail)
+		}
+
+		aiSummary, err := generateCompareInsight(r.Context(), results)
+		if err != nil {
+			log.Printf("[AI COMPARE ERROR] %v\n", err)
+			http.Error(w, "Gagal menghasilkan analisis perbandingan AI", http.StatusInternalServerError)
+			return
+		}
+
+		resp := CompareInsightResponse{
+			Codes:     codes,
+			Summary:   aiSummary,
+			Cached:    false,
+			UpdatedAt: time.Now(),
+		}
+		compareInsightCache.Store(cacheKey, resp)
+		writeJSON(w, http.StatusOK, resp)
 	})
 
 	return rateLimitMiddleware(mux, 60, time.Minute)
@@ -430,6 +509,71 @@ func generateRegionInsight(ctx context.Context, detail RegionDetailResponse) (st
 			line += fmt.Sprintf(", tren sejak %d cenderung %s (total perubahan: %+.2f)", t.PeriodStart, t.Direction, *t.PeriodChange)
 		}
 		sb.WriteString(line + ".\n")
+	}
+
+	reqBody := geminiRequest{
+		Contents: []geminiContent{{Parts: []geminiPart{{Text: sb.String()}}}},
+	}
+	jsonBytes, err := json.Marshal(reqBody)
+	if err != nil {
+		return "", err
+	}
+
+	url := fmt.Sprintf("https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent?key=%s", apiKey)
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, url, bytes.NewBuffer(jsonBytes))
+	if err != nil {
+		return "", err
+	}
+	req.Header.Set("Content-Type", "application/json")
+
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		return "", err
+	}
+	defer resp.Body.Close()
+
+	bodyBytes, err := io.ReadAll(resp.Body)
+	if err != nil {
+		return "", err
+	}
+	if resp.StatusCode != http.StatusOK {
+		return "", fmt.Errorf("Gemini API error (%d): %s", resp.StatusCode, string(bodyBytes))
+	}
+
+	var gResp geminiResponse
+	if err := json.Unmarshal(bodyBytes, &gResp); err != nil {
+		return "", err
+	}
+	if len(gResp.Candidates) == 0 || len(gResp.Candidates[0].Content.Parts) == 0 {
+		return "", fmt.Errorf("Gemini tidak mengembalikan teks")
+	}
+	return strings.TrimSpace(gResp.Candidates[0].Content.Parts[0].Text), nil
+}
+
+func generateCompareInsight(ctx context.Context, regions []RegionDetailResponse) (string, error) {
+	apiKey := os.Getenv("GEMINI_API_KEY")
+	if apiKey == "" {
+		return "", fmt.Errorf("GEMINI_API_KEY belum diset")
+	}
+
+	var sb strings.Builder
+	sb.WriteString("Kamu adalah analis data regional untuk platform Lensa Data Jabar.\n")
+	sb.WriteString("Bandingkan kondisi wilayah berikut dalam bahasa Indonesia yang sangat singkat, padat, objektif, dan langsung ke inti perbedaan utamanya.\n")
+	sb.WriteString("ATURAN WAJIB:\n")
+	sb.WriteString("1. Maksimal 2 kalimat pendek saja (total maksimal sekitar 35 kata).\n")
+	sb.WriteString("2. Tanpa judul, tanpa bullet point, tanpa format markdown.\n")
+	sb.WriteString("3. Gunakan HANYA angka dan fakta di bawah ini.\n\n")
+
+	for _, reg := range regions {
+		sb.WriteString(fmt.Sprintf("Wilayah: %s\n", reg.Nama))
+		for _, ind := range reg.Indicators {
+			if ind.Trend == nil {
+				continue
+			}
+			t := ind.Trend
+			sb.WriteString(fmt.Sprintf("- %s: %.2f %s (%d, tren %s)\n", ind.Name, t.LatestValue, ind.Unit, t.LatestYear, t.Direction))
+		}
+		sb.WriteString("\n")
 	}
 
 	reqBody := geminiRequest{

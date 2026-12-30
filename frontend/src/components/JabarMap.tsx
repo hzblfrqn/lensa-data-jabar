@@ -36,6 +36,25 @@ export default function JabarMap({ regions }: JabarMapProps) {
     return map;
   }, [regions]);
 
+  const popRange = useMemo(() => {
+    const vals = regions
+      .map((r) => r.population)
+      .filter((v): v is number => typeof v === "number" && v > 0);
+    if (vals.length === 0) return { min: 0, max: 1 };
+    return { min: Math.min(...vals), max: Math.max(...vals) };
+  }, [regions]);
+
+  const getChoroplethFill = (population: number | null | undefined) => {
+    if (population === null || population === undefined) return "#E2E8F0";
+    const span = Math.max(1, popRange.max - popRange.min);
+    const ratio = (population - popRange.min) / span;
+    if (ratio >= 0.72) return "#12355B";
+    if (ratio >= 0.48) return "#2C5D8F";
+    if (ratio >= 0.28) return "#5C89B5";
+    if (ratio >= 0.12) return "#95B7D6";
+    return "#CBDDEC";
+  };
+
   const pathGenerator = useMemo(() => {
     if (!geoData) return null;
     const projection = geoIdentity()
@@ -122,31 +141,44 @@ export default function JabarMap({ regions }: JabarMapProps) {
                 onClick={() => {
                   if (kode) router.push(`/regions/${kode}`);
                 }}
-                className="cursor-pointer transition-colors duration-200"
-                fill={isHovered ? "#D99B26" : "#5D87B1"}
-                stroke="#EEF2F6"
-                strokeWidth={isHovered ? 1.8 : 0.9}
+                className="cursor-pointer transition-colors duration-150"
+                fill={isHovered ? "#C48B22" : getChoroplethFill(region?.population)}
+                stroke={isHovered ? "#0B2545" : "#FFFFFF"}
+                strokeWidth={isHovered ? 1.75 : 0.9}
               />
             );
           })}
         </g>
       </svg>
 
-      {/* Glassmorphic Tooltip Populasi */}
+      {/* Legenda Choropleth */}
+      <div className="mt-2 flex items-center justify-end gap-2 text-[11px] text-slate-500">
+        <span>Rendah</span>
+        <div className="flex items-center gap-0.5">
+          <span className="h-2 w-5 rounded-l-xs bg-[#CBDDEC]" />
+          <span className="h-2 w-5 bg-[#95B7D6]" />
+          <span className="h-2 w-5 bg-[#5C89B5]" />
+          <span className="h-2 w-5 bg-[#2C5D8F]" />
+          <span className="h-2 w-5 rounded-r-xs bg-[#12355B]" />
+        </div>
+        <span>Tinggi</span>
+      </div>
+
+      {/* Tooltip Populasi */}
       {hovered && (
         <div
-          className="glass-panel pointer-events-none absolute z-20 min-w-[180px] rounded-xl px-3.5 py-2.5 text-left"
+          className="pointer-events-none absolute z-20 min-w-[190px] rounded-lg border border-[#1E3F66] bg-[#0B2545] px-3.5 py-2.5 text-left text-white shadow-lg"
           style={{
-            left: `${Math.min(hovered.x + 14, 420)}px`,
+            left: `${Math.min(hovered.x + 14, 410)}px`,
             top: `${Math.max(hovered.y - 68, 8)}px`,
           }}
         >
-          <p className="text-xs font-bold tracking-wide text-[#0B2545] uppercase">
+          <p className="text-xs font-semibold tracking-tight text-white">
             {hovered.nama}
           </p>
-          <p className="mt-0.5 text-xs text-slate-600">
+          <p className="mt-0.5 text-xs text-slate-300 tabular-nums">
             Populasi{hovered.popYear ? ` (${hovered.popYear})` : ""}:{" "}
-            <span className="font-semibold text-[#0B2545]">
+            <span className="font-semibold text-[#F0B94B]">
               {formatPopulasi(hovered.population)}
             </span>
           </p>

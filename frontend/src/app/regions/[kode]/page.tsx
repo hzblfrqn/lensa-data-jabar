@@ -32,51 +32,61 @@ export default async function RegionDetailPage({
       <Navbar />
 
       <main className="mx-auto max-w-6xl px-6 py-10">
-        {/* Tombol Kembali */}
+        {/* Navigasi Kembali */}
         <Link
           href="/"
-          className="neo-card inline-flex items-center gap-2 rounded-xl px-4 py-2 text-xs font-semibold text-[#0B2545] transition-transform hover:-translate-y-0.5"
+          className="inline-flex items-center gap-1.5 text-xs font-medium text-slate-500 transition-colors hover:text-[#0B2545]"
         >
-          ← Kembali ke Peta & Daftar Wilayah
+          ← Kembali ke Peta &amp; Indeks Wilayah
         </Link>
 
         {/* Header Wilayah */}
-        <section className="glass-panel mt-6 rounded-3xl p-6 sm:p-8">
-          <div className="flex flex-wrap items-center justify-between gap-4">
-            <div>
-              <span className="neo-inset inline-block rounded-lg px-3 py-1 text-xs font-semibold text-slate-600">
-                Kode BPS: {region.kode}
-              </span>
-              <h1 className="mt-3 text-2xl font-extrabold tracking-tight text-[#0B2545] sm:text-3xl">
-                {region.nama}
-              </h1>
-              <p className="mt-1 text-sm text-slate-500">
-                Provinsi Jawa Barat • {region.indicators.length} Indikator Utama BPS
-              </p>
-            </div>
-
-            <Link
-              href={`/compare?a=${region.kode}`}
-              className="rounded-xl bg-[#0B2545] px-4 py-2.5 text-sm font-medium text-white shadow-md transition-all hover:-translate-y-0.5 hover:bg-[#133863]"
-            >
-              Bandingkan Wilayah Ini
-            </Link>
+        <section className="mt-5 flex flex-wrap items-end justify-between gap-4 border-b border-[#E4E4E0] pb-6">
+          <div>
+            <p className="font-mono text-xs text-slate-500">
+              KODE BPS {region.kode} · PROVINSI JAWA BARAT
+            </p>
+            <h1 className="mt-1.5 text-2xl font-semibold tracking-[-0.02em] text-[#0B2545] sm:text-3xl">
+              {region.nama}
+            </h1>
+            <p className="mt-1 text-sm text-slate-500">
+              {region.indicators.length} indikator statistik utama berbasis data
+              BPS
+            </p>
           </div>
+
+          <Link
+            href={`/compare?a=${region.kode}`}
+            className="rounded-lg bg-[#0B2545] px-4 py-2 text-sm font-medium text-white transition-colors hover:bg-[#143761]"
+          >
+            Bandingkan Wilayah Ini
+          </Link>
         </section>
 
-        {/* Kartu Ringkasan AI */}
-        <section className="mt-6">
+        {/* Ringkasan Analitik */}
+        <div className="mt-8">
           <AiInsightCard kode={region.kode} />
-        </section>
+        </div>
 
         {/* Grid Grafik Indikator */}
-        <section className="mt-8 grid grid-cols-1 gap-6 lg:grid-cols-2">
+        <section className="mt-8 grid grid-cols-1 gap-5 lg:grid-cols-2">
           {region.indicators.map((indicator) => (
-            <div key={indicator.code} className="glass-panel rounded-3xl p-6">
-              <IndicatorChart indicator={indicator} />
-            </div>
+            <IndicatorChart key={indicator.code} indicator={indicator} />
           ))}
         </section>
+
+        {/* Kredit Sumber Data */}
+        <p className="mt-6 text-right text-xs text-slate-500">
+          Sumber data statistik:{" "}
+          <a
+            href="https://jabar.bps.go.id/id"
+            target="_blank"
+            rel="noopener noreferrer"
+            className="font-medium text-[#0B2545] underline decoration-slate-300 underline-offset-2 transition-colors hover:text-[#B8821D]"
+          >
+            Badan Pusat Statistik Provinsi Jawa Barat
+          </a>
+        </p>
       </main>
     </div>
   );
