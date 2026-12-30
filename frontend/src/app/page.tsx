@@ -1,6 +1,8 @@
 import HomeClient from "@/components/HomeClient";
 import type { Region } from "@/types/region";
 
+export const instant = false;
+
 async function getRegions(): Promise<Region[]> {
   const apiUrl = process.env.NEXT_PUBLIC_API_URL;
   const res = await fetch(`${apiUrl}/api/v1/regions`, {
