@@ -1,41 +1,42 @@
-import Link from "next/link";
-import { Region } from "@/types/region";
+import Navbar from "@/components/Navbar";
 import CompareView from "@/components/CompareView";
+import type { Region } from "@/types/region";
 
 export const instant = false;
 
 async function getRegions(): Promise<Region[]> {
-    const apiUrl = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8080";
-    const res = await fetch(`${apiUrl}/api/v1/regions`, { cache: "no-store" });
-    if (!res.ok) throw new Error("Gagal mengambil daftar wilayah");
-    return res.json();
+  const apiUrl = process.env.NEXT_PUBLIC_API_URL;
+  const res = await fetch(`${apiUrl}/api/v1/regions`, {
+    cache: "no-store",
+  });
+
+  if (!res.ok) {
+    throw new Error("Gagal mengambil daftar wilayah");
+  }
+
+  return res.json();
 }
 
 export default async function ComparePage() {
-    const regions = await getRegions();
+  const regions = await getRegions();
 
-    return (
-        <main className="min-h-screen bg-slate-50 text-slate-900">
-            <div className="mx-auto max-w-5xl px-6 py-10">
-                <Link
-                    href="/"
-                    className="inline-flex items-center text-sm font-medium text-blue-600 hover:underline"
-                >
-                    ← Kembali ke Daftar Wilayah
-                </Link>
+  return (
+    <div className="bg-jabar-canvas min-h-screen text-[#0B2545]">
+      <Navbar />
 
-                <header className="mt-4 mb-8">
-                    <h1 className="text-3xl font-bold tracking-tight text-slate-900">
-                        Bandingkan Wilayah
-                    </h1>
-                    <p className="mt-1 text-slate-600">
-                        Bandingkan tren historis indikator antar Kabupaten/Kota di Jawa
-                        Barat secara berdampingan.
-                    </p>
-                </header>
+      <main className="mx-auto max-w-6xl px-6 py-10">
+        <div className="mb-8">
+          <h1 className="text-2xl font-extrabold tracking-tight text-[#0B2545] sm:text-3xl">
+            Bandingkan Wilayah
+          </h1>
+          <p className="mt-1 text-sm text-slate-600">
+            Bandingkan tren demografi, kemiskinan, pengangguran, dan ekonomi
+            antar Kabupaten/Kota di Jawa Barat secara berdampingan.
+          </p>
+        </div>
 
-                <CompareView regions={regions} />
-            </div>
-        </main>
-    );
+        <CompareView regions={regions} />
+      </main>
+    </div>
+  );
 }

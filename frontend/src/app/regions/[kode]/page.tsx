@@ -1,70 +1,83 @@
 import Link from "next/link";
-import { notFound } from "next/navigation";
-import { RegionDetail } from "@/types/region";
-import IndicatorChart from "@/components/IndicatorChart";
+import Navbar from "@/components/Navbar";
 import AiInsightCard from "@/components/AiInsightCard";
+import IndicatorChart from "@/components/IndicatorChart";
+import type { RegionDetail } from "@/types/region";
 
 export const instant = false;
 
-async function getRegionDetail(kode: string): Promise<RegionDetail | null> {
-    const apiUrl = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8080";
-    const res = await fetch(`${apiUrl}/api/v1/regions/${kode}`, {
-        cache: "no-store",
-    });
+async function getRegionDetail(kode: string): Promise<RegionDetail> {
+  const apiUrl = process.env.NEXT_PUBLIC_API_URL;
+  const res = await fetch(`${apiUrl}/api/v1/regions/${kode}`, {
+    cache: "no-store",
+  });
 
-    if (res.status === 404) {
-        return null;
-    }
+  if (!res.ok) {
+    throw new Error("Gagal mengambil detail wilayah");
+  }
 
-    if (!res.ok) {
-        throw new Error("Gagal mengambil detail wilayah dari server Go");
-    }
-
-    return res.json();
+  return res.json();
 }
 
-export default async function RegionPage({
-    params,
+export default async function RegionDetailPage({
+  params,
 }: {
-    params: Promise<{ kode: string }>;
+  params: Promise<{ kode: string }>;
 }) {
-    const { kode } = await params;
-    const region = await getRegionDetail(kode);
+  const { kode } = await params;
+  const region = await getRegionDetail(kode);
 
-    if (!region) {
-        notFound();
-    }
+  return (
+    <div className="bg-jabar-canvas min-h-screen text-[#0B2545]">
+      <Navbar />
 
-    return (
-        <main className="min-h-screen bg-slate-50 text-slate-900">
-            <div className="mx-auto max-w-5xl px-6 py-10">
-                <Link
-                    href="/"
-                    className="inline-flex items-center text-sm font-medium text-blue-600 hover:underline"
-                >
-                    ← Kembali ke Daftar Wilayah
-                </Link>
+      <main className="mx-auto max-w-6xl px-6 py-10">
+        {/* Tombol Kembali */}
+        <Link
+          href="/"
+          className="neo-card inline-flex items-center gap-2 rounded-xl px-4 py-2 text-xs font-semibold text-[#0B2545] transition-transform hover:-translate-y-0.5"
+        >
+          ← Kembali ke Peta & Daftar Wilayah
+        </Link>
 
-                <header className="mt-4 mb-8">
-                    <div className="text-xs font-medium text-slate-400">
-                        Kode Wilayah: {region.kode}
-                    </div>
-                    <h1 className="mt-1 text-3xl font-bold tracking-tight text-slate-900">
-                        {region.nama}
-                    </h1>
-                    <p className="mt-1 text-slate-600">
-                        Ringkasan dan tren historis indikator utama daerah.
-                    </p>
-                </header>
-
-                <AiInsightCard kode={region.kode} />
-
-                <div className="grid grid-cols-1 gap-6 md:grid-cols-2">
-                    {region.indicators.map((indicator) => (
-                        <IndicatorChart key={indicator.code} indicator={indicator} />
-                    ))}
-                </div>
+        {/* Header Wilayah */}
+        <section className="glass-panel mt-6 rounded-3xl p-6 sm:p-8">
+          <div className="flex flex-wrap items-center justify-between gap-4">
+            <div>
+              <span className="neo-inset inline-block rounded-lg px-3 py-1 text-xs font-semibold text-slate-600">
+                Kode BPS: {region.kode}
+              </span>
+              <h1 className="mt-3 text-2xl font-extrabold tracking-tight text-[#0B2545] sm:text-3xl">
+                {region.nama}
+              </h1>
+              <p className="mt-1 text-sm text-slate-500">
+                Provinsi Jawa Barat • {region.indicators.length} Indikator Utama BPS
+              </p>
             </div>
-        </main>
-    );
+
+            <Link
+              href={`/compare?a=${region.kode}`}
+              className="rounded-xl bg-[#0B2545] px-4 py-2.5 text-sm font-medium text-white shadow-md transition-all hover:-translate-y-0.5 hover:bg-[#133863]"
+            >
+              Bandingkan Wilayah Ini
+            </Link>
+          </div>
+        </section>
+
+        {/* Kartu Ringkasan AI */}
+        <section className="mt-6">
+          <AiInsightCard kode={region.kode} />
+        </section>
+
+        {/* Grid Grafik Indikator */}
+        <section className="mt-8 grid grid-cols-1 gap-6 lg:grid-cols-2">
+          {region.indicators.map((indicator) => (
+            <div key={indicator.code} className="glass-panel rounded-3xl p-6">
+              <IndicatorChart indicator={indicator} />
+            </div>
+          ))}
+        </section>
+      </main>
+    </div>
+  );
 }
