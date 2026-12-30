@@ -1,6 +1,8 @@
 export interface Region {
   kode: number;
   nama: string;
+  population?: number | null;
+  pop_year?: number | null;
 }
 
 export interface DataPoint {
