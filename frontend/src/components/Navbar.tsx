@@ -7,7 +7,7 @@ import { usePathname } from "next/navigation";
 export default function Navbar() {
   const pathname = usePathname();
 
-  const isHome = pathname === "/";
+  const isHome = pathname === "/" || pathname.startsWith("/regions");
   const isDocs = pathname === "/docs";
   const isCompare = pathname === "/compare";
 
@@ -32,7 +32,7 @@ export default function Navbar() {
             href="/"
             className={`hidden rounded-lg px-3 py-1.5 text-sm transition-colors sm:inline-block ${
               isHome
-                ? "font-medium text-[#0B2545]"
+                ? "font-medium text-[#0B2545] underline decoration-[#B8821D] decoration-2 underline-offset-8"
                 : "text-slate-600 hover:text-[#0B2545]"
             }`}
           >
