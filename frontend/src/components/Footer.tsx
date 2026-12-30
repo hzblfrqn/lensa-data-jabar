@@ -11,7 +11,7 @@ export default function Footer() {
             <Link href="/" className="inline-flex items-center gap-2.5">
               <div className="flex h-8 w-8 items-center justify-center rounded-md bg-white p-1">
                 <Image
-                  src="/logo.png"
+                  src="/logo-icon.png"
                   alt="Logo Lensa Data Jabar"
                   width={24}
                   height={24}

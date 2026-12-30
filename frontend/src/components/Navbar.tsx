@@ -16,10 +16,10 @@ export default function Navbar() {
       <div className="mx-auto flex h-16 max-w-6xl items-center justify-between px-6">
         <Link href="/" className="flex items-center gap-2.5">
           <Image
-            src="/logo.png"
+            src="/logo-icon.png"
             alt="Logo Lensa Data Jabar"
-            width={28}
-            height={28}
+            width={30}
+            height={30}
             className="object-contain"
           />
           <span className="text-[15px] font-semibold tracking-[-0.015em] text-[#0B2545]">
