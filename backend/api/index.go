@@ -60,8 +60,10 @@ func Handler(w http.ResponseWriter, r *http.Request) {
 // --- Structs ---
 
 type Region struct {
-	Kode int    `json:"kode"`
-	Nama string `json:"nama"`
+	Kode       int      `json:"kode"`
+	Nama       string   `json:"nama"`
+	Population *float64 `json:"population"`
+	PopYear    *int     `json:"pop_year"`
 }
 
 type DataPoint struct {
@@ -110,7 +112,22 @@ func buildRouter(dbPool *pgxpool.Pool) http.Handler {
 	})
 
 	mux.HandleFunc("GET /api/v1/regions", func(w http.ResponseWriter, r *http.Request) {
-		rows, err := dbPool.Query(r.Context(), "SELECT kode, nama FROM regions ORDER BY kode ASC")
+		query := `
+			SELECT r.kode, r.nama, p.value, p.year
+			FROM regions r
+			LEFT JOIN LATERAL (
+				SELECT ri.value, ri.year
+				FROM regional_indicators ri
+				JOIN indicators i ON ri.indicator_code = i.code
+				WHERE ri.region_kode = r.kode
+				  AND (i.code ILIKE '%penduduk%' OR i.name ILIKE '%jumlah penduduk%')
+				  AND ri.value IS NOT NULL
+				ORDER BY ri.year DESC
+				LIMIT 1
+			) p ON true
+			ORDER BY r.kode ASC
+		`
+		rows, err := dbPool.Query(r.Context(), query)
 		if err != nil {
 			http.Error(w, "Gagal mengambil data wilayah", http.StatusInternalServerError)
 			return
@@ -120,7 +137,7 @@ func buildRouter(dbPool *pgxpool.Pool) http.Handler {
 		var regions []Region
 		for rows.Next() {
 			var reg Region
-			if err := rows.Scan(&reg.Kode, &reg.Nama); err != nil {
+			if err := rows.Scan(&reg.Kode, &reg.Nama, &reg.Population, &reg.PopYear); err != nil {
 				http.Error(w, "Gagal membaca baris data", http.StatusInternalServerError)
 				return
 			}
