@@ -104,7 +104,7 @@ export default function Footer() {
         {/* Baris Bawah */}
         <div className="mt-10 flex flex-col items-start justify-between gap-3 border-t border-white/10 pt-6 text-xs text-slate-400 sm:flex-row sm:items-center">
           <p>
-            &copy; {new Date().getFullYear()} Lensa Data Jabar — Arjuna Hizbul. Data bersumber dari
+            &copy; 2027 Lensa Data Jabar — Arjuna Hizbul. Data bersumber dari
             Badan Pusat Statistik Provinsi Jawa Barat.
           </p>
           <span className="font-mono text-[11px] text-slate-400">v2.0</span>
