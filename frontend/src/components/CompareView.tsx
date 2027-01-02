@@ -40,7 +40,9 @@ export default function CompareView({ regions }: Props) {
     }
 
     const controller = new AbortController();
-    const apiUrl = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8080";
+    const apiUrl =
+      process.env.NEXT_PUBLIC_API_URL ||
+      "https://lensa-data-jabar-api-1.vercel.app";
     const pairKey = `${kodeA},${kodeB}`;
     const sortedKey = [kodeA, kodeB].sort((a, b) => a - b).join(",");
 

@@ -2,7 +2,7 @@ import { cacheLife } from "next/cache";
 import type { Region, RegionDetail } from "@/types/region";
 
 const getApiUrl = () =>
-  process.env.NEXT_PUBLIC_API_URL || "http://localhost:8080";
+  process.env.NEXT_PUBLIC_API_URL || "https://lensa-data-jabar-api-1.vercel.app";
 
 export async function getRegions(): Promise<Region[]> {
   "use cache";

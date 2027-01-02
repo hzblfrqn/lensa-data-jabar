@@ -24,7 +24,9 @@ export default function AiInsightCard({ kode }: Props) {
     }
 
     const controller = new AbortController();
-    const apiUrl = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8080";
+    const apiUrl =
+      process.env.NEXT_PUBLIC_API_URL ||
+      "https://lensa-data-jabar-api-1.vercel.app";
     fetch(`${apiUrl}/api/v1/regions/${kode}/insight`, {
       signal: controller.signal,
     })
