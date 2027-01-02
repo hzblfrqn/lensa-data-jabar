@@ -17,16 +17,24 @@ interface HoveredInfo {
   y: number;
 }
 
+// Cache GeoJSON di memori modul agar kembali ke beranda tidak fetch/parse ulang
+let cachedGeoData: any = null;
+const prefetchedRoutes = new Set<number>();
+
 export default function JabarMap({ regions }: JabarMapProps) {
   const router = useRouter();
-  const [geoData, setGeoData] = useState<any>(null);
+  const [geoData, setGeoData] = useState<any>(cachedGeoData);
   const [hovered, setHovered] = useState<HoveredInfo | null>(null);
   const [activeKode, setActiveKode] = useState<number | null>(null);
 
   useEffect(() => {
+    if (cachedGeoData) return;
     fetch("/jabar.geojson")
       .then((res) => res.json())
-      .then((data) => setGeoData(data))
+      .then((data) => {
+        cachedGeoData = data;
+        setGeoData(data);
+      })
       .catch((err) => console.error("Gagal memuat peta:", err));
   }, []);
 
@@ -121,6 +129,10 @@ export default function JabarMap({ regions }: JabarMapProps) {
                 onMouseEnter={(e) => {
                   const rect = e.currentTarget.ownerSVGElement?.getBoundingClientRect();
                   setActiveKode(kode);
+                  if (kode && !prefetchedRoutes.has(kode)) {
+                    prefetchedRoutes.add(kode);
+                    router.prefetch(`/regions/${kode}`);
+                  }
                   setHovered({
                     nama,
                     population: region?.population,

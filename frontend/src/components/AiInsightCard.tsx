@@ -7,26 +7,43 @@ interface Props {
   kode: number;
 }
 
+const regionInsightCache = new Map<number, RegionInsight>();
+
 export default function AiInsightCard({ kode }: Props) {
-  const [insight, setInsight] = useState<RegionInsight | null>(null);
-  const [loading, setLoading] = useState(true);
+  const cached = regionInsightCache.get(kode) ?? null;
+  const [insight, setInsight] = useState<RegionInsight | null>(cached);
+  const [loading, setLoading] = useState(!cached);
   const [error, setError] = useState(false);
 
   useEffect(() => {
+    const existing = regionInsightCache.get(kode);
+    if (existing) {
+      setInsight(existing);
+      setLoading(false);
+      return;
+    }
+
+    const controller = new AbortController();
     const apiUrl = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8080";
-    fetch(`${apiUrl}/api/v1/regions/${kode}/insight`)
+    fetch(`${apiUrl}/api/v1/regions/${kode}/insight`, {
+      signal: controller.signal,
+    })
       .then((res) => {
         if (!res.ok) throw new Error("Gagal memuat insight");
         return res.json();
       })
       .then((data: RegionInsight) => {
+        regionInsightCache.set(kode, data);
         setInsight(data);
         setLoading(false);
       })
-      .catch(() => {
+      .catch((err) => {
+        if (err?.name === "AbortError") return;
         setError(true);
         setLoading(false);
       });
+
+    return () => controller.abort();
   }, [kode]);
 
   return (

@@ -1,21 +1,6 @@
 import Navbar from "@/components/Navbar";
 import CompareView from "@/components/CompareView";
-import type { Region } from "@/types/region";
-
-export const instant = false;
-
-async function getRegions(): Promise<Region[]> {
-  const apiUrl = process.env.NEXT_PUBLIC_API_URL;
-  const res = await fetch(`${apiUrl}/api/v1/regions`, {
-    cache: "no-store",
-  });
-
-  if (!res.ok) {
-    throw new Error("Gagal mengambil daftar wilayah");
-  }
-
-  return res.json();
-}
+import { getRegions } from "@/lib/api";
 
 export default async function ComparePage() {
   const regions = await getRegions();

@@ -17,6 +17,9 @@ interface Props {
   regions: Region[];
 }
 
+const compareDataCache = new Map<string, RegionDetail[]>();
+const compareInsightClientCache = new Map<string, string>();
+
 export default function CompareView({ regions }: Props) {
   const [kodeA, setKodeA] = useState<number>(3201); // Default: Kabupaten Bogor
   const [kodeB, setKodeB] = useState<number>(3273); // Default: Kota Bandung
@@ -38,46 +41,62 @@ export default function CompareView({ regions }: Props) {
 
     const controller = new AbortController();
     const apiUrl = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8080";
+    const pairKey = `${kodeA},${kodeB}`;
+    const sortedKey = [kodeA, kodeB].sort((a, b) => a - b).join(",");
 
-    setLoading(true);
     setError(null);
-    setInsight(null);
-    setInsightLoading(true);
     setInsightError(false);
 
-    fetch(`${apiUrl}/api/v1/compare?codes=${kodeA},${kodeB}`, {
-      signal: controller.signal,
-    })
-      .then((res) => {
-        if (!res.ok) throw new Error("Gagal mengambil data perbandingan");
-        return res.json();
+    const cachedCompare = compareDataCache.get(pairKey);
+    if (cachedCompare) {
+      setData(cachedCompare);
+      setLoading(false);
+    } else {
+      setLoading(true);
+      fetch(`${apiUrl}/api/v1/compare?codes=${pairKey}`, {
+        signal: controller.signal,
       })
-      .then((result: RegionDetail[]) => {
-        setData(result);
-        setLoading(false);
-      })
-      .catch((err) => {
-        if (err?.name === "AbortError") return;
-        setError("Gagal memuat data perbandingan dari server.");
-        setLoading(false);
-      });
+        .then((res) => {
+          if (!res.ok) throw new Error("Gagal mengambil data perbandingan");
+          return res.json();
+        })
+        .then((result: RegionDetail[]) => {
+          compareDataCache.set(pairKey, result);
+          setData(result);
+          setLoading(false);
+        })
+        .catch((err) => {
+          if (err?.name === "AbortError") return;
+          setError("Gagal memuat data perbandingan dari server.");
+          setLoading(false);
+        });
+    }
 
-    fetch(`${apiUrl}/api/v1/compare/insight?codes=${kodeA},${kodeB}`, {
-      signal: controller.signal,
-    })
-      .then((res) => {
-        if (!res.ok) throw new Error("Gagal mengambil analisis perbandingan");
-        return res.json();
+    const cachedInsight = compareInsightClientCache.get(sortedKey);
+    if (cachedInsight) {
+      setInsight(cachedInsight);
+      setInsightLoading(false);
+    } else {
+      setInsight(null);
+      setInsightLoading(true);
+      fetch(`${apiUrl}/api/v1/compare/insight?codes=${pairKey}`, {
+        signal: controller.signal,
       })
-      .then((result: { summary: string }) => {
-        setInsight(result.summary);
-        setInsightLoading(false);
-      })
-      .catch((err) => {
-        if (err?.name === "AbortError") return;
-        setInsightError(true);
-        setInsightLoading(false);
-      });
+        .then((res) => {
+          if (!res.ok) throw new Error("Gagal mengambil analisis perbandingan");
+          return res.json();
+        })
+        .then((result: { summary: string }) => {
+          compareInsightClientCache.set(sortedKey, result.summary);
+          setInsight(result.summary);
+          setInsightLoading(false);
+        })
+        .catch((err) => {
+          if (err?.name === "AbortError") return;
+          setInsightError(true);
+          setInsightLoading(false);
+        });
+    }
 
     return () => controller.abort();
   }, [kodeA, kodeB]);

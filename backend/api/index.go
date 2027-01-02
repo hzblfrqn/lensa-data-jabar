@@ -459,6 +459,9 @@ func round2(val float64) float64 {
 func writeJSON(w http.ResponseWriter, status int, data any) {
 	w.Header().Set("Content-Type", "application/json")
 	w.Header().Set("Access-Control-Allow-Origin", "*")
+	if status == http.StatusOK {
+		w.Header().Set("Cache-Control", "public, s-maxage=3600, stale-while-revalidate=86400")
+	}
 	w.WriteHeader(status)
 	json.NewEncoder(w).Encode(data)
 }
