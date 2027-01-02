@@ -10,7 +10,6 @@ import (
 	"sort"
 	"strconv"
 	"strings"
-	"sync"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -66,8 +65,6 @@ type CompareInsightResponse struct {
 	UpdatedAt time.Time `json:"updated_at"`
 }
 
-var compareInsightCache sync.Map
-
 func main() {
 	_ = godotenv.Load()
 
@@ -92,6 +89,16 @@ func main() {
 		log.Fatalf("Database tidak merespons: %v\n", err)
 	}
 	log.Println("Berhasil terhubung ke PostgreSQL!")
+
+	if _, err := dbPool.Exec(context.Background(), `
+		CREATE TABLE IF NOT EXISTS compare_insights (
+			codes_key VARCHAR(50) PRIMARY KEY,
+			summary TEXT NOT NULL,
+			updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+		)
+	`); err != nil {
+		log.Printf("[SCHEMA INIT WARNING] Gagal memastikan tabel compare_insights: %v\n", err)
+	}
 
 	mux := http.NewServeMux()
 
@@ -278,11 +285,24 @@ func main() {
 		}
 		cacheKey := strings.Join(cacheKeyParts, ",")
 
-		if cachedVal, ok := compareInsightCache.Load(cacheKey); ok {
-			entry := cachedVal.(CompareInsightResponse)
-			entry.Codes = codes
-			entry.Cached = true
-			writeJSON(w, http.StatusOK, entry)
+		var cachedSummary string
+		var updatedAt time.Time
+		err := dbPool.QueryRow(
+			r.Context(),
+			"SELECT summary, updated_at FROM compare_insights WHERE codes_key = $1",
+			cacheKey,
+		).Scan(&cachedSummary, &updatedAt)
+
+		if err == nil {
+			writeJSON(w, http.StatusOK, CompareInsightResponse{
+				Codes:     codes,
+				Summary:   cachedSummary,
+				Cached:    true,
+				UpdatedAt: updatedAt,
+			})
+			return
+		} else if err != pgx.ErrNoRows {
+			http.Error(w, "Gagal membaca cache perbandingan", http.StatusInternalServerError)
 			return
 		}
 
@@ -306,14 +326,27 @@ func main() {
 			return
 		}
 
-		resp := CompareInsightResponse{
+		err = dbPool.QueryRow(
+			r.Context(),
+			`INSERT INTO compare_insights (codes_key, summary, updated_at)
+			 VALUES ($1, $2, CURRENT_TIMESTAMP)
+			 ON CONFLICT (codes_key) DO UPDATE SET
+			   summary = EXCLUDED.summary,
+			   updated_at = CURRENT_TIMESTAMP
+			 RETURNING updated_at`,
+			cacheKey, aiSummary,
+		).Scan(&updatedAt)
+		if err != nil {
+			log.Printf("[COMPARE CACHE SAVE ERROR] %v\n", err)
+			updatedAt = time.Now()
+		}
+
+		writeJSON(w, http.StatusOK, CompareInsightResponse{
 			Codes:     codes,
 			Summary:   aiSummary,
 			Cached:    false,
-			UpdatedAt: time.Now(),
-		}
-		compareInsightCache.Store(cacheKey, resp)
-		writeJSON(w, http.StatusOK, resp)
+			UpdatedAt: updatedAt,
+		})
 	})
 
 	// Pasang Rate Limiter: maks 60 request per menit per IP

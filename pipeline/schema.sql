@@ -23,6 +23,20 @@ CREATE TABLE IF NOT EXISTS regional_indicators (
     UNIQUE (region_kode, indicator_code, year)
 );
 
+-- 4. Tabel Cache Ringkasan AI per Wilayah
+CREATE TABLE IF NOT EXISTS region_insights (
+    region_kode INT PRIMARY KEY REFERENCES regions(kode) ON DELETE CASCADE,
+    summary TEXT NOT NULL,
+    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+);
+
+-- 5. Tabel Cache Ringkasan AI Perbandingan Wilayah
+CREATE TABLE IF NOT EXISTS compare_insights (
+    codes_key VARCHAR(50) PRIMARY KEY,
+    summary TEXT NOT NULL,
+    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+);
+
 -- 4. Tabel Cache Rangkuman AI per Wilayah
 CREATE TABLE IF NOT EXISTS region_insights (
     region_kode INT PRIMARY KEY REFERENCES regions(kode) ON DELETE CASCADE,
